@@ -1,0 +1,254 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                   String            @id @default(uuid())
+  email                String            @unique
+  password             String
+  fullName             String
+  avatarUrl            String?
+  collegeName          String
+  collegeDomain        String
+  department           String
+  yearOfStudy          String
+  bio                  String?
+  isVerified           Boolean           @default(false)
+  verificationToken    String?
+  role                 String            @default("STUDENT") // STUDENT | ADMIN
+  credits              Int               @default(50)
+  streakDays           Int               @default(1)
+  lastActiveDate       DateTime          @default(now())
+  skillsToLearn        String?           // Comma separated keywords
+  availabilitySchedule String?           // e.g. "Weekdays 4-7 PM, Weekends 10 AM - 2 PM"
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  skills               Skill[]
+  exchangesAsLearner   Exchange[]        @relation("LearnerExchanges")
+  exchangesAsTeacher   Exchange[]        @relation("TeacherExchanges")
+  transactionsSent     CreditTransaction[] @relation("SenderTransactions")
+  transactionsReceived CreditTransaction[] @relation("ReceiverTransactions")
+  resources            Resource[]
+  bookmarks            ResourceBookmark[]
+  messagesSent         Message[]         @relation("SentMessages")
+  messagesReceived     Message[]         @relation("ReceivedMessages")
+  notifications        Notification[]
+  achievements         UserAchievement[]
+  reviewsGiven         Review[]          @relation("ReviewerReviews")
+  reviewsReceived      Review[]          @relation("TeacherReviews")
+  disputesFiled        Dispute[]         @relation("FilerDisputes")
+  disputesAgainst      Dispute[]         @relation("AgainstDisputes")
+  reportsFiled         Report[]          @relation("ReporterReports")
+}
+
+model Skill {
+  id                 String     @id @default(uuid())
+  title              String
+  category           String     // Programming, Design, Mathematics, Science, Languages, Business, Music, Exam Prep
+  proficiency        String     // Beginner, Intermediate, Advanced, Expert
+  description        String
+  learningOutcomes   String
+  hourlyCreditCost   Int        @default(15)
+  availability       String
+  tags               String     // Comma separated tags
+  isActive           Boolean    @default(true)
+  userId             String
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  exchanges          Exchange[]
+}
+
+model Exchange {
+  id               String           @id @default(uuid())
+  skillId          String
+  skill            Skill            @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  learnerId        String
+  learner          User             @relation("LearnerExchanges", fields: [learnerId], references: [id], onDelete: Cascade)
+  teacherId        String
+  teacher          User             @relation("TeacherExchanges", fields: [teacherId], references: [id], onDelete: Cascade)
+  status           String           @default("PENDING") // PENDING, ACCEPTED, SCHEDULED, COMPLETED, REJECTED, CANCELLED, DISPUTED
+  topic            String
+  notes            String?
+  creditAmount     Int
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  sessionSchedule  SessionSchedule?
+  review           Review?
+  dispute          Dispute?
+  messages         Message[]
+}
+
+model SessionSchedule {
+  id               String    @id @default(uuid())
+  exchangeId       String    @unique
+  exchange         Exchange  @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
+  scheduledAt      DateTime
+  durationMinutes  Int       @default(60)
+  meetingType      String    @default("ONLINE_MEET") // ONLINE_MEET | CAMPUS_LIBRARY | STUDENT_CENTER | LAB
+  meetingLocation  String    // URL or physical building / room number
+  status           String    @default("CONFIRMED") // CONFIRMED | COMPLETED | CANCELLED | RESCHEDULED
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model CreditTransaction {
+  id           String    @id @default(uuid())
+  senderId     String?
+  sender       User?     @relation("SenderTransactions", fields: [senderId], references: [id])
+  receiverId   String
+  receiver     User      @relation("ReceiverTransactions", fields: [receiverId], references: [id], onDelete: Cascade)
+  amount       Int
+  type         String    // WELCOME_BONUS, SKILL_EXCHANGE, RESOURCE_REWARD, ADMIN_ADJUSTMENT, DISPUTE_REFUND
+  exchangeId   String?
+  description  String
+  createdAt    DateTime  @default(now())
+}
+
+model Resource {
+  id             String             @id @default(uuid())
+  title          String
+  courseCode     String
+  department     String
+  category       String             // Notes, Past Papers, Cheatsheet, Lab Manual, Project Guide
+  description    String
+  fileName       String
+  fileUrl        String
+  fileSize       Int
+  mimeType       String
+  downloadsCount Int                @default(0)
+  uploaderId     String
+  uploader       User               @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  isApproved     Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  bookmarks      ResourceBookmark[]
+}
+
+model ResourceBookmark {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resourceId  String
+  resource    Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, resourceId])
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  exchangeId  String   @unique
+  exchange    Exchange @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
+  reviewerId  String
+  reviewer    User     @relation("ReviewerReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
+  teacherId   String
+  teacher     User     @relation("TeacherReviews", fields: [teacherId], references: [id], onDelete: Cascade)
+  rating      Int      // 1 to 5
+  comment     String
+  createdAt   DateTime @default(now())
+}
+
+model Message {
+  id          String    @id @default(uuid())
+  senderId    String
+  sender      User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String
+  receiver    User      @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  exchangeId  String?
+  exchange    Exchange? @relation(fields: [exchangeId], references: [id])
+  content     String
+  isRead      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   // EXCHANGE_REQUEST, EXCHANGE_ACCEPTED, SESSION_REMINDER, CREDIT_RECEIVED, SYSTEM_ALERT
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Achievement {
+  id          String            @id @default(uuid())
+  code        String            @unique
+  title       String
+  description String
+  iconName    String
+  badgeColor  String
+  points      Int               @default(10)
+
+  users       UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  unlockedAt    DateTime    @default(now())
+
+  @@unique([userId, achievementId])
+}
+
+model Dispute {
+  id              String   @id @default(uuid())
+  exchangeId      String   @unique
+  exchange        Exchange @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
+  filerId         String
+  filer           User     @relation("FilerDisputes", fields: [filerId], references: [id], onDelete: Cascade)
+  againstId       String
+  against         User     @relation("AgainstDisputes", fields: [againstId], references: [id], onDelete: Cascade)
+  reason          String
+  details         String
+  status          String   @default("OPEN") // OPEN, RESOLVED_REFUNDED, RESOLVED_DISMISSED, RESOLVED_ADJUSTED
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  reporter    User     @relation("ReporterReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType  String   // RESOURCE, USER, SKILL
+  targetId    String
+  reason      String
+  status      String   @default("PENDING") // PENDING, REVIEWED, DISMISSED, ACTIONED
+  createdAt   DateTime @default(now())
+}
+
+model ApprovedDomain {
+  id          String   @id @default(uuid())
+  domain      String   @unique // e.g. "stanford.edu", "campus.edu"
+  collegeName String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+}
